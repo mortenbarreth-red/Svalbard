@@ -1,0 +1,1573 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Svalbard — Kolonien</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-deep:#081420;
+    --bg-panel:#0f2233;
+    --bg-panel-2:#132a3e;
+    --line: rgba(140,190,215,0.16);
+    --ice: #7ec6e6;
+    --ice-bright: #b9e6f7;
+    --frost: #eaf6fb;
+    --muted: #7f9ab0;
+    --warn: #e0834f;
+    --danger: #e05a5a;
+    --ok: #6fc79a;
+    --gold: #e8c874;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0; padding:0; height:100%;
+    background: radial-gradient(ellipse at 50% -10%, #14314a 0%, var(--bg-deep) 55%);
+    color: var(--frost);
+    font-family:'Space Grotesk', system-ui, sans-serif;
+    overflow-x:hidden;
+  }
+  .num, .mono{ font-family:'JetBrains Mono', monospace; }
+
+  #app{
+    display:grid;
+    grid-template-columns: 1fr 340px;
+    grid-template-rows: auto 1fr;
+    height:100vh;
+  }
+
+  header{
+    grid-column: 1 / 3;
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 10px 18px;
+    background: linear-gradient(180deg, rgba(15,34,51,0.95), rgba(15,34,51,0.75));
+    border-bottom: 1px solid var(--line);
+    z-index: 5;
+  }
+  header h1{
+    font-size: 18px; letter-spacing: 0.06em; margin:0; font-weight:700;
+    color: var(--ice-bright);
+    text-transform: uppercase;
+  }
+  header h1 span{ color: var(--muted); font-weight:400; text-transform:none; letter-spacing:0; font-size:12px; margin-left:8px;}
+  .time-block{ display:flex; align-items:center; gap:14px; }
+  .time-pill{
+    display:flex; flex-direction:column; align-items:center;
+    padding: 4px 14px; border:1px solid var(--line); border-radius:10px;
+    background: var(--bg-panel-2);
+    min-width:88px;
+  }
+  .time-pill .label{ font-size:9px; color:var(--muted); text-transform:uppercase; letter-spacing:0.08em; }
+  .time-pill .val{ font-size:15px; font-weight:700; }
+  .season-winter{ color:#9fd4ee; }
+  .season-spring{ color:#8fd18f; }
+  .season-summer{ color:#e8d16a; }
+  .season-autumn{ color:#e0a463; }
+  select, button{
+    font-family:'Space Grotesk', sans-serif;
+    background: var(--bg-panel-2);
+    color: var(--frost);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:6px 10px;
+    font-size:12px;
+    cursor:pointer;
+  }
+  button:hover:not(:disabled){ border-color:var(--ice); color:var(--ice-bright); }
+  button:disabled{ opacity:0.35; cursor:not-allowed; }
+  button.primary{ background: linear-gradient(180deg,#2f6f8f,#1c4a63); border-color:#3f8ab0; color:#eaf9ff; font-weight:700;}
+  button.danger-btn{ border-color: var(--danger); color:#ffb3b3;}
+
+  #mapWrap{
+    position:relative;
+    overflow:hidden;
+    min-height:0;
+    background:
+      radial-gradient(ellipse at 30% 20%, rgba(126,198,230,0.06), transparent 60%),
+      var(--bg-deep);
+  }
+  #mapCanvas{ display:block; width:100%; height:100%; cursor:pointer; touch-action:none; }
+  #mapCanvas.panning{ cursor:grabbing; }
+  #zoomCtl{
+    position:absolute; right:14px; bottom:14px; z-index:4;
+    display:flex; flex-direction:column; gap:6px;
+  }
+  #zoomCtl button{
+    width:36px; height:36px; padding:0; font-size:18px; font-weight:700;
+    background:rgba(15,34,51,0.85); backdrop-filter:blur(4px);
+  }
+  #zoomCtl .lvl{ font-size:10px; text-align:center; color:var(--muted); font-family:'JetBrains Mono', monospace; }
+
+  #hint{
+    position:absolute; top:10px; left:50%; transform:translateX(-50%);
+    background:rgba(15,34,51,0.9); border:1px solid var(--ice); border-radius:10px;
+    padding:6px 16px; font-size:12px; color:var(--ice-bright); display:none; z-index:4;
+  }
+
+  #sidebar{
+    background: var(--bg-panel);
+    border-left: 1px solid var(--line);
+    overflow-y:auto;
+    padding: 14px;
+    display:flex; flex-direction:column; gap:16px;
+  }
+  .panel{
+    background: var(--bg-panel-2);
+    border:1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px;
+  }
+  .panel h2{
+    font-size:11px; text-transform:uppercase; letter-spacing:0.1em;
+    color:var(--ice); margin:0 0 10px 0; font-weight:700;
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  .res-grid{ display:grid; grid-template-columns: 1fr 1fr; gap:6px 12px; }
+  .res-row{ display:flex; align-items:center; justify-content:space-between; font-size:12px; padding:3px 0; border-bottom:1px dashed rgba(140,190,215,0.08);}
+  .res-row .amt{ font-weight:700; }
+  .res-row .cap{ color:var(--muted); font-size:10px; }
+  .res-row.low .amt{ color: var(--danger); }
+
+  .build-item{
+    display:flex; gap:10px; align-items:center;
+    padding:8px; border-radius:10px; margin-bottom:6px;
+    border:1px solid transparent;
+  }
+  .build-item:hover{ background: rgba(126,198,230,0.06); }
+  .build-item.selected{ border-color: var(--ice); background: rgba(126,198,230,0.1); }
+  .build-icon{ font-size:22px; width:32px; text-align:center; }
+  .build-info{ flex:1; }
+  .build-info .bname{ font-size:12.5px; font-weight:700; }
+  .build-info .bcost{ font-size:10.5px; color:var(--muted); }
+  .build-info .bterrain{ font-size:9.5px; color:var(--warn); }
+
+  .colonist-card{
+    border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin-bottom:8px;
+    background: rgba(255,255,255,0.02);
+  }
+  .colonist-top{ display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;}
+  .colonist-name{ font-weight:700; font-size:13px; }
+  .status-icons{ font-size:12px; letter-spacing:2px; }
+  .colonist-card select{ width:100%; }
+
+  #log{
+    font-size:11.5px; line-height:1.6; max-height:180px; overflow-y:auto;
+    color: var(--muted);
+  }
+  #log div{ padding:2px 0; border-bottom:1px dashed rgba(140,190,215,0.06); }
+  #log div.important{ color: var(--frost); }
+  #log div.bad{ color: var(--danger); }
+  #log div.good{ color: var(--ok); }
+
+  #boatBanner{
+    display:none; align-items:center; gap:10px; justify-content:space-between;
+    background: linear-gradient(90deg, rgba(232,200,116,0.14), rgba(232,200,116,0.03));
+    border:1px solid var(--gold); border-radius:10px; padding:10px 12px;
+  }
+  #boatBanner .txt{ font-size:12.5px; }
+  #boatBanner .txt b{ color: var(--gold); }
+
+  /* Modal */
+  #modalOverlay{
+    position:fixed; inset:0; background:rgba(4,10,16,0.72);
+    display:none; align-items:center; justify-content:center; z-index:50;
+  }
+  #tradeModal{
+    width:min(760px, 92vw); max-height:82vh; overflow-y:auto;
+    background: var(--bg-panel); border:1px solid var(--ice); border-radius:16px;
+    padding:20px 24px;
+  }
+  #tradeModal h2{ color:var(--ice-bright); margin-top:0; font-size:18px; text-transform:none; letter-spacing:0; }
+  .trade-cols{ display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  .trade-col h3{ font-size:12px; text-transform:uppercase; color:var(--muted); letter-spacing:0.08em;}
+  .trade-row{ display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 0; border-bottom:1px dashed var(--line); font-size:13px;}
+  .trade-row .price{ color:var(--gold); font-size:11px; }
+  .trade-row input{ width:52px; background:var(--bg-panel-2); border:1px solid var(--line); color:var(--frost); border-radius:6px; padding:3px 5px; }
+  .recruit-box{ margin-top:16px; padding:12px; border:1px solid var(--line); border-radius:10px; display:flex; justify-content:space-between; align-items:center;}
+  .close-modal{ position:sticky; top:0; float:right; }
+
+  /* Game over */
+  #gameOverOverlay{
+    position:fixed; inset:0; z-index:60; display:none; align-items:center; justify-content:center;
+    background: radial-gradient(ellipse at 50% 30%, rgba(20,40,60,0.75), rgba(2,6,10,0.92));
+    animation: goFade 1.2s ease;
+  }
+  @keyframes goFade{ from{ opacity:0; } to{ opacity:1; } }
+  #gameOverModal{
+    width:min(520px, 92vw); max-height:86vh; overflow-y:auto; text-align:center;
+    background: var(--bg-panel); border:1px solid var(--danger); border-radius:16px; padding:28px 30px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+  }
+  #gameOverModal .go-title{ font-size:34px; font-weight:700; letter-spacing:0.12em; color:#ff9c9c; margin:4px 0 6px; }
+  #gameOverModal .go-sub{ color:var(--muted); font-size:14px; margin-bottom:18px; }
+  #goStats{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:18px; }
+  #goStats div{ background:var(--bg-panel-2); border:1px solid var(--line); border-radius:10px; padding:10px 6px; font-size:11px; color:var(--muted); }
+  #goStats .num{ display:block; font-size:22px; font-weight:700; color:var(--frost); margin-bottom:2px; }
+  #gameOverModal h3{ font-size:11px; text-transform:uppercase; letter-spacing:0.1em; color:var(--muted); margin:0 0 8px; }
+  #goDeaths{ list-style:none; padding:0; margin:0 0 22px; text-align:left; font-size:13px; }
+  #goDeaths li{ padding:7px 2px; border-bottom:1px dashed var(--line); }
+  #goDeaths .when{ float:right; color:var(--muted); font-size:11px; }
+  #goRestart{ font-size:15px; padding:10px 26px; }
+
+  .footer-note{ font-size:10.5px; color:var(--muted); line-height:1.5; }
+  ::-webkit-scrollbar{ width:8px; height:8px;}
+  ::-webkit-scrollbar-thumb{ background: rgba(126,198,230,0.25); border-radius:4px;}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Svalbard <span>— kolonien</span></h1>
+    <div class="time-block">
+      <div class="time-pill">
+        <div class="label">År</div>
+        <div class="val num" id="uiYear">1</div>
+      </div>
+      <div class="time-pill">
+        <div class="label">Måned</div>
+        <div class="val" id="uiMonth">April</div>
+      </div>
+      <div class="time-pill">
+        <div class="label">Årstid</div>
+        <div class="val" id="uiSeason">Vår</div>
+      </div>
+      <select id="speedSelect">
+        <option value="300">Normal (5 min/mnd)</option>
+        <option value="30" selected>Rask (30 sek/mnd)</option>
+        <option value="6">Veldig rask (6 sek/mnd)</option>
+        <option value="0">Pause</option>
+      </select>
+      <button id="newMapBtn">🔄 Nytt kart / nytt spill</button>
+    </div>
+  </header>
+
+  <div id="mapWrap">
+    <div id="hint">Velg en tile for å plassere bygningen</div>
+    <canvas id="mapCanvas"></canvas>
+    <div id="zoomCtl">
+      <button id="zoomIn" title="Zoom inn (+)">+</button>
+      <button id="zoomOut" title="Zoom ut (−)">−</button>
+      <button id="zoomFit" title="Vis hele kartet (0)">⤢</button>
+      <div class="lvl" id="zoomLvl">100%</div>
+    </div>
+  </div>
+
+  <div id="sidebar">
+    <div class="panel" id="boatPanel" style="display:none;">
+      <div id="boatBanner">
+        <div class="txt">⛵ <b>Handelsskipet</b> ligger til kai denne måneden!</div>
+        <button class="primary" id="openTradeBtn">Handle</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Ressurser <span class="num" id="popCount">2 / 4 kolonister</span></h2>
+      <div class="res-grid" id="resGrid"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Bygg</h2>
+      <div id="buildList"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Kolonister</h2>
+      <div id="colonistList"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Hendelser</h2>
+      <div id="log"></div>
+    </div>
+
+    <div class="footer-note">
+      Grafikk: plasser-holdere (emoji) frem til egengenererte isometriske sprites er lastet inn. Send bildefiler for bygg/dyr/kolonister for å bytte ut grafikken.
+    </div>
+  </div>
+</div>
+
+<div id="gameOverOverlay">
+  <div id="gameOverModal">
+    <div style="font-size:42px">☠️</div>
+    <div class="go-title">GAME OVER</div>
+    <div class="go-sub" id="goSummary"></div>
+    <div id="goStats"></div>
+    <h3>Til minne om</h3>
+    <ul id="goDeaths"></ul>
+    <button class="primary" id="goRestart">🔄 Start en ny koloni</button>
+  </div>
+</div>
+
+<div id="modalOverlay">
+  <div id="tradeModal">
+    <button class="close-modal" id="closeTradeBtn">✕ Lukk</button>
+    <h2>⛵ Handel med skipet</h2>
+    <div class="trade-cols">
+      <div class="trade-col">
+        <h3>Selg</h3>
+        <div id="sellList"></div>
+      </div>
+      <div class="trade-col">
+        <h3>Kjøp</h3>
+        <div id="buyList"></div>
+      </div>
+    </div>
+    <div class="recruit-box">
+      <div>👤 Verv ny kolonist <div class="footer-note">Krever ledig boligplass · 100 kr</div></div>
+      <button class="primary" id="recruitBtn">Verv (100 kr)</button>
+    </div>
+  </div>
+</div>
+
+<script src="sprites-terrain.js"></script>
+<script src="sprites-buildings.js"></script>
+<script src="sprites-units.js"></script>
+<script>
+(function(){
+"use strict";
+
+/* ============================= CONFIG ============================= */
+const GRID = 20;
+const TILE_W = 58, TILE_H = 29;
+const TERRAIN = { PLAINS:'plains', MOUNTAIN:'mountain', SEA:'sea' };
+
+// Sprites lastes fra grafikkfilene (sprites-terrain.js, sprites-buildings.js, sprites-units.js).
+// Hver oppføring: uri, ppt (sprite-piksler per rutebredde), ax/ay (rute-sentrum i spriten), ev. glow (vinduslys).
+const SPRITES = { terrain:{}, buildings:{}, units:{} };
+(function loadAllSprites(){
+  const data = window.SPRITE_DATA || {};
+  for(const cat of ['terrain','buildings','units']){
+    for(const key in (data[cat]||{})){
+      const d = data[cat][key];
+      const img = new Image(); img.src = d.uri;
+      let glow = null;
+      if(d.glow){ glow = new Image(); glow.src = d.glow; }
+      SPRITES[cat][key] = { img, glow, ppt:d.ppt, ax:d.ax, ay:d.ay, fw:d.fw||0, n:d.n||1 };
+    }
+  }
+})();
+
+const MONTH_NAMES = ["","Januar","Februar","Mars","April","Mai","Juni","Juli","August","September","Oktober","November","Desember"];
+function seasonOf(month){
+  if([10,11,12,1,2,3].includes(month)) return 'winter';
+  if([4,5].includes(month)) return 'spring';
+  if([6,7,8].includes(month)) return 'summer';
+  return 'autumn'; // 9
+}
+const SEASON_LABEL = { winter:'Vinter', spring:'Vår', summer:'Sommer', autumn:'Høst' };
+const SEASON_START_MONTH = { winter:10, spring:4, summer:6, autumn:9 };
+
+const NAMES = ["Ole","Kari","Lars","Ingrid","Erik","Anna","Bjørn","Sofie","Magnus","Marte","Nils","Hanna","Sindre","Live","Aksel","Thea"];
+
+const BUILDINGS = {
+  bolighus:   { name:"Bolighus",     icon:"🏠", cost:{tommer:20, stein:10}, terrain:'plains', assign:0, houseCap:4, desc:"Bosted, +4 boligplasser" },
+  fangsthytte:{ name:"Fangsthytte",  icon:"🛖", cost:{tommer:15, stein:5},  terrain:'plains', assign:2,
+                produce:(n,season)=>({kjott:n*(season==='winter'?1.5:3), pels:n*(season==='winter'?0.5:1)}) },
+  snomelter:  { name:"Snøsmelter",   icon:"🧊", cost:{tommer:10, stein:10}, terrain:'plains', assign:1,
+                produce:(n,season)=> season==='winter' ? {vann:n*5} : {} , seasonNote:"Kun vinter" },
+  vindmolle:  { name:"Vindmølle",    icon:"🌀", cost:{tommer:20, stein:15}, terrain:'plains', assign:1,
+                produce:(n)=>({strom:n*4}) },
+  solcelle:   { name:"Solcelle",     icon:"🔆", cost:{tommer:15, stein:10}, terrain:'plains', assign:1,
+                produce:(n,season)=>({strom:n*(season==='summer'?6:season==='winter'?0:3)}), seasonNote:"Svak/ingen effekt vinter" },
+  batteri:    { name:"Batteri",      icon:"🔋", cost:{tommer:10, stein:15}, terrain:'plains', assign:0, powerCap:50, desc:"+50 strømlager" },
+  lager:      { name:"Lager",       icon:"📦", cost:{tommer:15, stein:10}, terrain:'plains', assign:0, storageCap:100, desc:"+100 lagerplass (alle ressurser)" },
+  vanntak:    { name:"Vanntak",      icon:"🪣", cost:{tommer:10, stein:5},  terrain:'plains', assign:1,
+                produce:(n,season)=> season!=='winter' ? {vann:n*5} : {}, seasonNote:"Ikke om vinteren" },
+  kullgruve:  { name:"Kullgruve",   icon:"⛏️", cost:{tommer:20, stein:20}, terrain:'mountain', assign:3,
+                produce:(n)=>({kull:n*4}) },
+  fiskebat:   { name:"Fiskebåt",    icon:"🚤", cost:{tommer:25, stein:10}, terrain:'sea', assign:2,
+                produce:(n,season)=> season==='summer' ? {fisk:n*6} : {}, seasonNote:"Kun sommer" },
+};
+
+const PRICES = {
+  tommer:{sell:2, buy:4}, stein:{sell:1, buy:3}, kull:{sell:3, buy:5},
+  kjott:{sell:4, buy:6}, pels:{sell:8, buy:12}, fisk:{sell:3, buy:5},
+  vann:{sell:1, buy:2}, strom:{sell:2, buy:4},
+};
+const RESOURCE_LABEL = { tommer:"Tømmer", stein:"Stein", kull:"Kull", kjott:"Kjøtt", pels:"Pels", fisk:"Fisk", vann:"Vann", strom:"Strøm", kr:"Kroner" };
+
+/* ============================= STATE ============================= */
+let state = null;
+
+function freshState(){
+  return {
+    year: 1, month: 4,
+    boatPresent: true,
+    speed: 30,
+    resources: { tommer:30, stein:20, kull:10, kjott:10, pels:0, fisk:0, vann:20, strom:0, kr:150 },
+    baseCap: 50, storageBonusCap: 0, powerBonusCap: 0,
+    map: [],
+    dock: null,
+    buildings: [],
+    colonists: [],
+    units: [], // visual entities: colonists + animals
+    deaths: [], // minneliste: {name, cause, month, year}
+    over: false,
+    placingType: null,
+    nextId: 1,
+  };
+}
+
+function genMap(){
+  const map = [];
+  for(let r=0;r<GRID;r++){ map.push(new Array(GRID).fill(TERRAIN.PLAINS)); }
+  // mountain edge along the top, jagged via random walk per column
+  let mEdge = 5 + Math.floor(Math.random()*2);
+  const mEdges = [];
+  for(let c=0;c<GRID;c++){
+    mEdge += Math.round(Math.random()*2-1);
+    mEdge = Math.max(3, Math.min(9, mEdge));
+    mEdges.push(mEdge);
+  }
+  // sea edge along the left, jagged via random walk per row
+  let sEdge = 5 + Math.floor(Math.random()*2);
+  const sEdges = [];
+  for(let r=0;r<GRID;r++){
+    sEdge += Math.round(Math.random()*2-1);
+    sEdge = Math.max(3, Math.min(9, sEdge));
+    sEdges.push(sEdge);
+  }
+  for(let r=0;r<GRID;r++){
+    for(let c=0;c<GRID;c++){
+      if(r < mEdges[c]){ map[r][c] = TERRAIN.MOUNTAIN; }
+      else if(c < sEdges[r]){ map[r][c] = TERRAIN.SEA; }
+    }
+  }
+  return map;
+}
+
+function findDock(map){
+  const candidates = [];
+  for(let r=Math.floor(GRID*0.4); r<Math.floor(GRID*0.75); r++){
+    for(let c=1;c<GRID;c++){
+      // havnehus på land, brygge på sjøruta vest for det, og helst åpent vann utenfor brygga
+      if(map[r][c]===TERRAIN.PLAINS && map[r][c-1]===TERRAIN.SEA){
+        const open = c>=2 && map[r][c-2]===TERRAIN.SEA;
+        candidates.push({r, c, open});
+      }
+    }
+  }
+  if(candidates.length===0) return {r: Math.floor(GRID/2), c: Math.floor(GRID/2)};
+  const good = candidates.filter(k=>k.open);
+  const pool = good.length ? good : candidates;
+  const d = pool[Math.floor(Math.random()*pool.length)];
+  return {r:d.r, c:d.c};
+}
+
+// Brygga ligger på sjøruta ved havnehuset; skipet legger til på en sjørute ved enden eller siden av brygga
+function harborLayout(map, dock){
+  const pier = {c: dock.c-1, r: dock.r};
+  const isSea = (c,r) => c>=0 && r>=0 && c<GRID && r<GRID && map[r][c]===TERRAIN.SEA;
+  const options = [
+    {c: pier.c-1, r: pier.r,   dir: 6},   // ved enden av brygga, på tvers
+    {c: pier.c,   r: pier.r-1, dir: 4},   // langs brygga, baugen mot havet
+    {c: pier.c,   r: pier.r+1, dir: 4},
+  ];
+  const berth = options.find(o => isSea(o.c, o.r)) || {c: pier.c, r: pier.r, dir: 6};
+  return { pier, berth };
+}
+
+function randomPlainsTile(map, avoidDock){
+  let tries=0;
+  while(tries<200){
+    const r = Math.floor(Math.random()*GRID);
+    const c = Math.floor(Math.random()*GRID);
+    if(map[r][c]===TERRAIN.PLAINS){
+      if(!avoidDock || !(state.dock && state.dock.r===r && state.dock.c===c)) return {r,c};
+    }
+    tries++;
+  }
+  return {r:10,c:10};
+}
+
+function newGame(){
+  state = freshState();
+  state.map = genMap();
+  state.dock = findDock(state.map);
+  Object.assign(state, harborLayout(state.map, state.dock));
+  state.ship = { phase:'docked', x: state.berth.c, y: state.berth.r, dir: state.berth.dir, alpha: 1, path: [] };
+
+  // starting colonists
+  const usedNames = new Set();
+  for(let i=0;i<2;i++){
+    let nm = NAMES[Math.floor(Math.random()*NAMES.length)];
+    while(usedNames.has(nm)){ nm = NAMES[Math.floor(Math.random()*NAMES.length)]; }
+    usedNames.add(nm);
+    const col = { id: state.nextId++, name: nm, assigned:null, hunger:0, thirst:0, cold:0, alive:true };
+    state.colonists.push(col);
+    const t = randomPlainsTile(state.map, true);
+    state.units.push({ kind:'colonist', ref:col.id, x:t.c, y:t.r, tx:t.c, ty:t.r, speed:0.5 });
+  }
+  // animals
+  for(let i=0;i<4;i++){
+    const t = randomPlainsTile(state.map, false);
+    state.units.push({ kind:'reindeer', x:t.c, y:t.r, tx:t.c, ty:t.r, speed:0.35 });
+  }
+  {
+    const t = randomPlainsTile(state.map, false);
+    state.units.push({ kind:'bear', x:t.c, y:t.r, tx:t.c, ty:t.r, speed:0.28 });
+  }
+
+  addLog("Ny koloni grunnlagt på Svalbard. Brygga er klar — skipet kommer snart.", 'important');
+  renderAll();
+  resetTimer();
+}
+
+/* ============================= CAPS / HELPERS ============================= */
+function housingCap(){
+  let cap = 0;
+  state.buildings.forEach(b=>{ const def=BUILDINGS[b.type]; if(def.houseCap) cap += def.houseCap; });
+  return cap;
+}
+function storageCap(res){
+  if(res==='strom') return state.baseCap*0.4 + state.powerBonusCap;
+  if(res==='kr') return Infinity;
+  return state.baseCap + state.storageBonusCap;
+}
+const TIMBER_PER_COAL = 2;   // tømmer gir halvparten så mye varme per enhet som kull
+function alivePop(){ return state.colonists.filter(c=>c.alive).length; }
+
+// Alle dødsfall går hit, så kart, minneliste og game over alltid stemmer
+function killColonist(col, cause, msg){
+  if(!col || !col.alive) return;
+  col.alive = false;
+  col.assigned = null;
+  state.deaths.push({ name: col.name, cause, month: state.month, year: state.year });
+  state.units = state.units.filter(u => !(u.kind==='colonist' && u.ref===col.id));
+  addLog(msg || `💀 ${col.name} døde av ${cause}.`, 'bad');
+}
+
+// Én figur på kartet per levende kolonist – verken flere eller færre
+function syncColonistUnits(){
+  const alive = new Set(state.colonists.filter(c=>c.alive).map(c=>c.id));
+  const seen = new Set();
+  state.units = state.units.filter(u=>{
+    if(u.kind!=='colonist') return true;
+    if(!alive.has(u.ref) || seen.has(u.ref)) return false;
+    seen.add(u.ref); return true;
+  });
+  alive.forEach(id=>{
+    if(seen.has(id)) return;
+    const t = randomPlainsTile(state.map, true);
+    state.units.push({ kind:'colonist', ref:id, x:t.c, y:t.r, tx:t.c, ty:t.r, speed:0.5 });
+  });
+}
+
+/* ---- Game over ---- */
+const CAUSE_ICON = { sult:'🍖', 'tørst':'💧', kulde:'❄️', 'isbjørn':'🐻‍❄️' };
+function checkGameOver(){
+  if(state.over || state.colonists.length===0 || alivePop() > 0) return;
+  state.over = true;
+  state.placingType = null;
+  if(timer){ clearInterval(timer); timer = null; }
+  addLog('☠️ Alle kolonistene er døde. Kolonien er tapt.', 'bad');
+  const months = (state.year-1)*12 + state.month - 4;
+  const yrs = Math.floor(months/12), mnd = months % 12;
+  const lasted = months <= 0 ? 'under én måned'
+    : [yrs ? `${yrs} år` : '', mnd ? `${mnd} ${mnd===1 ? 'måned' : 'måneder'}` : ''].filter(Boolean).join(' og ');
+  document.getElementById('goSummary').textContent =
+    `Kolonien holdt ut i ${lasted}, til ${MONTH_NAMES[state.month].toLowerCase()} år ${state.year}.`;
+  document.getElementById('goStats').innerHTML = `
+    <div><span class="num">${state.colonists.length}</span>kolonister totalt</div>
+    <div><span class="num">${state.buildings.length}</span>bygninger reist</div>
+    <div><span class="num">${state.resources.kr}</span>kroner igjen</div>`;
+  document.getElementById('goDeaths').innerHTML = state.deaths.map(d =>
+    `<li>${CAUSE_ICON[d.cause]||'💀'} <b>${d.name}</b> – ${d.cause==='isbjørn' ? 'tatt av isbjørn' : 'døde av ' + d.cause}
+     <span class="when">${MONTH_NAMES[d.month]} år ${d.year}</span></li>`).join('');
+  document.getElementById('gameOverOverlay').style.display = 'flex';
+}
+function assignedCount(buildingId){
+  return state.colonists.filter(c=>c.alive && String(c.assigned)===String(buildingId)).length;
+}
+function guardCount(){
+  return state.colonists.filter(c=>c.alive && c.assigned==='guard').length;
+}
+function clampRes(){
+  for(const k in state.resources){
+    if(k==='kr') continue;
+    state.resources[k] = Math.max(0, Math.min(state.resources[k], storageCap(k)));
+  }
+}
+function addLog(msg, cls){
+  const div = document.createElement('div');
+  if(cls) div.className = cls;
+  const tag = `${MONTH_NAMES[state.month]} år ${state.year}`;
+  div.textContent = `[${tag}] ${msg}`;
+  const log = document.getElementById('log');
+  log.insertBefore(div, log.firstChild);
+  while(log.children.length > 60) log.removeChild(log.lastChild);
+}
+
+/* ============================= MONTH TICK ============================= */
+function processMonth(){
+  if(state.over) return;
+  const season = seasonOf(state.month);
+
+  let storm = false;
+  if(season==='winter' && Math.random() < 0.22) storm = true;
+
+  if(storm){
+    addLog("❄️ Vinterstorm! All produksjon står stille — kolonistene holder seg innendørs.", 'bad');
+  } else {
+    // production
+    const gained = {};
+    state.buildings.forEach(b=>{
+      const def = BUILDINGS[b.type];
+      if(!def.produce) return;
+      const n = assignedCount(b.id);
+      if(n<=0) return;
+      const out = def.produce(n, season);
+      for(const k in out){ gained[k] = (gained[k]||0) + out[k]; }
+    });
+    for(const k in gained){
+      state.resources[k] = (state.resources[k]||0) + gained[k];
+    }
+    clampRes();
+    if(Object.keys(gained).length){
+      const parts = Object.entries(gained).filter(([,v])=>v>0.01).map(([k,v])=>`${RESOURCE_LABEL[k]} +${Math.round(v)}`);
+      if(parts.length) addLog("Produksjon: " + parts.join(", "));
+    }
+  }
+
+  // consumption
+  const pop = alivePop();
+  if(pop>0){
+    const needFood = pop*2, needWater = pop*2, needHeat = pop*1;
+    const foodStock = state.resources.kjott + state.resources.fisk;
+    const gotFood = Math.min(foodStock, needFood);
+    // consume meat first, then fish
+    let remain = gotFood;
+    const fromMeat = Math.min(state.resources.kjott, remain); state.resources.kjott -= fromMeat; remain -= fromMeat;
+    const fromFish = Math.min(state.resources.fisk, remain); state.resources.fisk -= fromFish; remain -= fromFish;
+    const gotWater = Math.min(state.resources.vann, needWater); state.resources.vann -= gotWater;
+    // Varme: kull først. Er kullet tomt, brennes tømmer – 2 tømmer gir like mye varme som 1 kull.
+    const fromCoal = Math.min(state.resources.kull, needHeat); state.resources.kull -= fromCoal;
+    const heatLeft = needHeat - fromCoal;
+    const woodUsed = Math.min(state.resources.tommer, heatLeft * TIMBER_PER_COAL);
+    state.resources.tommer -= woodUsed;
+    const gotHeat = fromCoal + woodUsed / TIMBER_PER_COAL;
+    if(woodUsed > 0) addLog(`🪵 Tomt for kull – brente ${Math.round(woodUsed*10)/10} tømmer for å holde varmen.`, 'bad');
+
+    const hungry = gotFood < needFood;
+    const thirsty = gotWater < needWater;
+    const cold = gotHeat < needHeat - 1e-9;
+
+    if(hungry) addLog("⚠️ Ikke nok mat denne måneden.", 'bad');
+    if(thirsty) addLog("⚠️ Ikke nok vann denne måneden.", 'bad');
+    if(cold) addLog("⚠️ Ikke nok kull eller tømmer til oppvarming.", 'bad');
+
+    const deaths = [];
+    state.colonists.forEach(c=>{
+      if(!c.alive) return;
+      c.hunger = hungry ? c.hunger+1 : 0;
+      c.thirst = thirsty ? c.thirst+1 : 0;
+      c.cold   = cold ? c.cold+1 : 0;
+      if(c.hunger>=3 || c.thirst>=3 || c.cold>=3){ deaths.push(c); }
+    });
+    deaths.forEach(c=>{
+      const cause = c.hunger>=3?"sult":c.thirst>=3?"tørst":"kulde";
+      killColonist(c, cause);
+    });
+  }
+
+  // bear attack
+  let baseChance = season==='winter'?0.15:season==='summer'?0.08:0.10;
+  if(storm) baseChance *= 0.5;
+  const guards = guardCount();
+  const chance = Math.max(0.01, baseChance - guards*0.03);
+  if(Math.random() < chance){
+    const deathChance = Math.max(0.05, 0.5 - guards*0.1);
+    if(Math.random() < deathChance && alivePop()>0){
+      const candidates = state.colonists.filter(c=>c.alive && c.assigned!=='guard');
+      const pool = candidates.length ? candidates : state.colonists.filter(c=>c.alive);
+      if(pool.length){
+        const victim = pool[Math.floor(Math.random()*pool.length)];
+        killColonist(victim, 'isbjørn', `🐻‍❄️ Isbjørn angrep kolonien! ${victim.name} ble tatt.`);
+      }
+    } else {
+      addLog(`🐻‍❄️ Isbjørn angrep, men ble skremt bort${guards? " av vaktene":""}.`, guards?'good':'bad');
+    }
+  }
+
+  // advance month
+  state.month += 1;
+  if(state.month > 12){ state.month = 1; state.year += 1; }
+  const newSeason = seasonOf(state.month);
+  const wasPresent = state.boatPresent;
+  state.boatPresent = (SEASON_START_MONTH[newSeason] === state.month);
+  if(state.boatPresent && !wasPresent){ addLog("⛵ Handelsskipet er i sikte!", 'important'); shipArrive(); }
+  if(!state.boatPresent && wasPresent){ shipDepart(); }
+
+  renderAll();
+}
+
+let timer = null;
+function resetTimer(){
+  if(timer) clearInterval(timer);
+  timer = null;
+  if(state.over) return;
+  const secs = state.speed;
+  if(secs>0){
+    timer = setInterval(processMonth, secs*1000);
+  }
+}
+
+/* ============================= RENDER: UI ============================= */
+function renderAll(){
+  syncColonistUnits();
+  checkGameOver();
+  document.getElementById('uiYear').textContent = state.year;
+  document.getElementById('uiMonth').textContent = MONTH_NAMES[state.month];
+  const seasonEl = document.getElementById('uiSeason');
+  const season = seasonOf(state.month);
+  seasonEl.textContent = SEASON_LABEL[season];
+  seasonEl.className = 'val season-'+season;
+
+  document.getElementById('boatPanel').style.display = shipDocked() ? 'block' : 'none';
+  document.getElementById('boatBanner').style.display = shipDocked() ? 'flex' : 'none';
+
+  document.getElementById('popCount').textContent = `${alivePop()} / ${housingCap()} kolonister`;
+
+  renderResources();
+  renderBuildList();
+  renderColonists();
+}
+
+function renderResources(){
+  const grid = document.getElementById('resGrid');
+  grid.innerHTML = '';
+  const order = ['tommer','stein','kull','kjott','pels','fisk','vann','strom','kr'];
+  order.forEach(k=>{
+    const row = document.createElement('div');
+    row.className = 'res-row';
+    const cap = storageCap(k);
+    const val = state.resources[k];
+    if(cap!==Infinity && val < cap*0.15) row.classList.add('low');
+    row.innerHTML = `<span>${RESOURCE_LABEL[k]}</span><span class="amt num">${Math.round(val)}${cap!==Infinity?`<span class="cap">/${Math.round(cap)}</span>`:''}</span>`;
+    grid.appendChild(row);
+  });
+}
+
+function canAfford(cost){
+  for(const k in cost){ if(state.resources[k] < cost[k]) return false; }
+  return true;
+}
+
+function renderBuildList(){
+  const list = document.getElementById('buildList');
+  list.innerHTML = '';
+  Object.entries(BUILDINGS).forEach(([id,def])=>{
+    const item = document.createElement('div');
+    item.className = 'build-item' + (state.placingType===id ? ' selected':'');
+    const affordable = canAfford(def.cost);
+    const costStr = Object.entries(def.cost).map(([k,v])=>`${v} ${RESOURCE_LABEL[k]}`).join(', ');
+    item.innerHTML = `
+      <div class="build-icon">${def.icon}</div>
+      <div class="build-info">
+        <div class="bname">${def.name}</div>
+        <div class="bcost">${costStr}</div>
+        <div class="bterrain">${def.terrain==='mountain'?'Kun fjell':def.terrain==='sea'?'Kun sjø':''}${def.seasonNote? ' · '+def.seasonNote:''}</div>
+      </div>
+      <button ${affordable?'':'disabled'} data-id="${id}">Plasser</button>
+    `;
+    item.querySelector('button').addEventListener('click', ()=>{
+      state.placingType = (state.placingType===id) ? null : id;
+      document.getElementById('hint').style.display = state.placingType ? 'block' : 'none';
+      renderBuildList();
+    });
+    list.appendChild(item);
+  });
+}
+
+function renderColonists(){
+  const list = document.getElementById('colonistList');
+  list.innerHTML = '';
+  state.colonists.filter(c=>c.alive).forEach(c=>{
+    const card = document.createElement('div');
+    card.className = 'colonist-card';
+    const icons = (c.hunger>0?'🍖':'') + (c.thirst>0?'💧':'') + (c.cold>0?'🥶':'');
+    let options = `<option value="">Uten oppgave</option><option value="guard" ${c.assigned==='guard'?'selected':''}>Vakt 🔭</option>`;
+    state.buildings.forEach(b=>{
+      const def = BUILDINGS[b.type];
+      if(!def.assign) return;
+      const count = assignedCount(b.id);
+      const full = count>=def.assign && String(c.assigned)!==String(b.id);
+      options += `<option value="${b.id}" ${String(c.assigned)===String(b.id)?'selected':''} ${full?'disabled':''}>${def.icon} ${def.name} (${count}/${def.assign})</option>`;
+    });
+    card.innerHTML = `
+      <div class="colonist-top"><span class="colonist-name">${c.name}</span><span class="status-icons">${icons}</span></div>
+      <select data-cid="${c.id}">${options}</select>
+    `;
+    card.querySelector('select').addEventListener('change', (e)=>{
+      c.assigned = e.target.value || null;
+      renderColonists();
+    });
+    list.appendChild(card);
+  });
+}
+
+/* ============================= TRADE MODAL ============================= */
+function openTrade(){
+  if(!shipDocked()) return;
+  const sellList = document.getElementById('sellList');
+  const buyList = document.getElementById('buyList');
+  sellList.innerHTML=''; buyList.innerHTML='';
+  Object.keys(PRICES).forEach(k=>{
+    const sRow = document.createElement('div');
+    sRow.className='trade-row';
+    sRow.innerHTML = `<span>${RESOURCE_LABEL[k]} <span class="price">${PRICES[k].sell} kr/stk</span></span>
+      <span><input type="number" min="0" max="${Math.floor(state.resources[k])}" value="0" data-sell="${k}"> <button data-sellbtn="${k}">Selg</button></span>`;
+    sellList.appendChild(sRow);
+    const bRow = document.createElement('div');
+    bRow.className='trade-row';
+    bRow.innerHTML = `<span>${RESOURCE_LABEL[k]} <span class="price">${PRICES[k].buy} kr/stk</span></span>
+      <span><input type="number" min="0" value="0" data-buy="${k}"> <button data-buybtn="${k}">Kjøp</button></span>`;
+    buyList.appendChild(bRow);
+  });
+  sellList.querySelectorAll('[data-sellbtn]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const k = btn.getAttribute('data-sellbtn');
+      const input = sellList.querySelector(`[data-sell="${k}"]`);
+      const qty = Math.max(0, Math.min(Math.floor(Number(input.value)||0), Math.floor(state.resources[k])));
+      if(qty<=0) return;
+      state.resources[k] -= qty;
+      state.resources.kr += qty*PRICES[k].sell;
+      addLog(`Solgte ${qty} ${RESOURCE_LABEL[k]} for ${qty*PRICES[k].sell} kr.`);
+      renderAll(); openTrade();
+    });
+  });
+  buyList.querySelectorAll('[data-buybtn]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const k = btn.getAttribute('data-buybtn');
+      const input = buyList.querySelector(`[data-buy="${k}"]`);
+      let qty = Math.max(0, Math.floor(Number(input.value)||0));
+      const maxAfford = Math.floor(state.resources.kr / PRICES[k].buy);
+      const capRoom = storageCap(k) - state.resources[k];
+      qty = Math.min(qty, maxAfford, Math.max(0,Math.floor(capRoom)));
+      if(qty<=0) return;
+      state.resources.kr -= qty*PRICES[k].buy;
+      state.resources[k] += qty;
+      addLog(`Kjøpte ${qty} ${RESOURCE_LABEL[k]} for ${qty*PRICES[k].buy} kr.`);
+      renderAll(); openTrade();
+    });
+  });
+  document.getElementById('modalOverlay').style.display = 'flex';
+}
+function closeTrade(){ document.getElementById('modalOverlay').style.display = 'none'; }
+
+document.getElementById('openTradeBtn').addEventListener('click', openTrade);
+document.getElementById('closeTradeBtn').addEventListener('click', closeTrade);
+document.getElementById('recruitBtn').addEventListener('click', ()=>{
+  if(!shipDocked()){ return; }
+  if(state.resources.kr < 100){ addLog("Ikke nok kroner til å verve.", 'bad'); return; }
+  if(alivePop() >= housingCap()){ addLog("Ingen ledig boligplass — bygg flere bolighus.", 'bad'); return; }
+  state.resources.kr -= 100;
+  let nm = NAMES[Math.floor(Math.random()*NAMES.length)];
+  const col = { id: state.nextId++, name: nm, assigned:null, hunger:0, thirst:0, cold:0, alive:true };
+  state.colonists.push(col);
+  const t = randomPlainsTile(state.map, true);
+  state.units.push({ kind:'colonist', ref:col.id, x:t.c, y:t.r, tx:t.c, ty:t.r, speed:0.5 });
+  addLog(`${nm} ble vervet fra skipet!`, 'good');
+  renderAll();
+});
+
+/* ============================= CANVAS RENDER ============================= */
+const canvas = document.getElementById('mapCanvas');
+const ctx = canvas.getContext('2d');
+const originX = (GRID)*(TILE_W/2) + 20;
+const originY = 60;
+// Kartets størrelse i "verdenspiksler" (før zoom)
+const CANVAS_W = GRID*TILE_W + 40, CANVAS_H = GRID*TILE_H + 120;
+const DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+/* ---- Kamera: skjerm = verden*zoom + panorering ---- */
+const cam = { z:1, x:0, y:0, fitZ:1, userMoved:false };
+const ZOOM_MAX = 3.5;
+let viewW = 800, viewH = 600;
+function resizeCanvas(){
+  const wrap = document.getElementById('mapWrap');
+  viewW = Math.max(200, wrap.clientWidth); viewH = Math.max(200, wrap.clientHeight);
+  canvas.width = Math.round(viewW*DPR); canvas.height = Math.round(viewH*DPR);
+  cam.fitZ = Math.min(viewW/CANVAS_W, viewH/CANVAS_H);
+  if(!cam.userMoved) fitView(); else clampCam();
+}
+function fitView(){
+  cam.z = cam.fitZ;
+  cam.x = (viewW - CANVAS_W*cam.z)/2;
+  cam.y = (viewH - CANVAS_H*cam.z)/2;
+  cam.userMoved = false;
+  updateZoomLabel();
+}
+function clampCam(){
+  // hold minst 30 % av kartet synlig
+  const mw = CANVAS_W*cam.z, mh = CANVAS_H*cam.z;
+  cam.x = Math.min(viewW*0.7, Math.max(viewW*0.3 - mw, cam.x));
+  cam.y = Math.min(viewH*0.7, Math.max(viewH*0.3 - mh, cam.y));
+}
+function zoomAt(sx, sy, factor){
+  const nz = Math.max(cam.fitZ*0.8, Math.min(ZOOM_MAX, cam.z*factor));
+  const wx = (sx - cam.x)/cam.z, wy = (sy - cam.y)/cam.z;   // verdenspunktet under pekeren står stille
+  cam.z = nz; cam.x = sx - wx*nz; cam.y = sy - wy*nz;
+  cam.userMoved = true; clampCam(); updateZoomLabel();
+}
+function updateZoomLabel(){
+  const el = document.getElementById('zoomLvl');
+  if(el) el.textContent = Math.round(cam.z/cam.fitZ*100) + '%';
+}
+function screenToWorld(sx, sy){ return { x:(sx - cam.x)/cam.z, y:(sy - cam.y)/cam.z }; }
+new ResizeObserver(resizeCanvas).observe(document.getElementById('mapWrap'));
+resizeCanvas();
+ctx.imageSmoothingQuality = 'high';
+
+function tileToScreen(c,r){
+  return {
+    x: (c-r)*(TILE_W/2) + originX,
+    y: (c+r)*(TILE_H/2) + originY
+  };
+}
+function screenToTile(mx,my){
+  const x = mx - originX, y = my - originY;
+  const c = Math.floor((x/(TILE_W/2) + y/(TILE_H/2))/2);
+  const r = Math.floor((y/(TILE_H/2) - x/(TILE_W/2))/2);
+  return {c,r};
+}
+
+const TERRAIN_COLORS = {
+  winter: { plains:['#dfeef5','#c3dbe6'], mountain:['#eef6fa','#cfe3ec'], sea:['#2b5b78','#1c3f56'] },
+  other:  { plains:['#8a6a49','#6b8f52'], mountain:['#e7edf0','#c7d3d8'], sea:['#2b6b8a','#1d4a63'] },
+};
+
+// Tegner en sprite slik at dens rute-sentrum havner midt på rute (c,r). c/r kan være desimaltall.
+function spriteReady(s){ return s && s.img.complete && s.img.naturalWidth > 0; }
+function drawSprite(s, c, r, opts){
+  if(!spriteReady(s)) return false;
+  const o = opts || {};
+  const {x,y} = tileToScreen(c,r);
+  const cx = x, cy = y + TILE_H/2 + (o.dy || 0);
+  const k = TILE_W / s.ppt;
+  const img = o.glow ? s.glow : s.img;
+  if(!img || !img.complete) return false;
+  const fw = s.fw || img.naturalWidth, fh = img.naturalHeight;
+  const sx = s.fw ? ((o.frame|0) % s.n) * s.fw : 0;          // bilde i animasjonsstripa
+  const w = fw*k, h = fh*k;
+  if(o.flip){
+    ctx.save(); ctx.translate(cx, 0); ctx.scale(-1, 1);
+    ctx.drawImage(img, sx, 0, fw, fh, -s.ax*k, cy - s.ay*k, w, h);
+    ctx.restore();
+  } else {
+    ctx.drawImage(img, sx, 0, fw, fh, cx - s.ax*k, cy - s.ay*k, w, h);
+  }
+  return true;
+}
+
+// Antall varianter per terrengtype, og fjellhøyde etter avstand til flatt land
+const TERRAIN_VARIANTS = { plains:3, sea:3, mountain:2 };
+function tileHash(c, r){ return ((c*73856093) ^ (r*19349663)) >>> 0; }
+let mountainLevelCache = { map:null, levels:null };
+function mountainLevel(c, r){
+  if(mountainLevelCache.map !== state.map){
+    // bredde-først-søk: avstand fra hver fjellrute til nærmeste ikke-fjell
+    const L = state.map.map(row => row.map(t => t==='mountain' ? Infinity : 0));
+    const q = [];
+    for(let rr=0; rr<GRID; rr++) for(let cc=0; cc<GRID; cc++) if(L[rr][cc]===0) q.push([cc,rr]);
+    while(q.length){
+      const [cc,rr] = q.shift();
+      for(const [dc,dr] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const nc=cc+dc, nr=rr+dr;
+        if(nc<0||nr<0||nc>=GRID||nr>=GRID) continue;
+        if(L[nr][nc] > L[rr][cc]+1){ L[nr][nc] = L[rr][cc]+1; q.push([nc,nr]); }
+      }
+    }
+    mountainLevelCache = { map:state.map, levels:L };
+  }
+  if(state.buildings.some(b=>b.c===c && b.r===r)) return 0;    // gruva står ved foten
+  return Math.min(4, mountainLevelCache.levels[r][c] - 1);
+}
+
+function terrainKey(terrain, season, c, r){
+  const v = tileHash(c, r) % TERRAIN_VARIANTS[terrain];
+  if(terrain==='plains'){
+    const s = season==='winter' ? 'winter' : season==='summer' ? 'summer' : 'thaw';
+    return `plains_${s}_${v}`;
+  }
+  const s = season==='winter' ? 'winter' : 'summer';
+  if(terrain==='mountain') return `mountain_${s}_${mountainLevel(c, r)}${v}`;
+  return `sea_${s}_${v}`;
+}
+
+function buildingKey(type, season){
+  return (season==='winter' && SPRITES.buildings[type+'_w']) ? type+'_w' : type;
+}
+
+function drawTile(c,r,terrain,season){
+  if(drawSprite(SPRITES.terrain[terrainKey(terrain, season, c, r)], c, r)) return;
+  // reserve: flat farget rute hvis spriten ikke er lastet
+  const {x,y} = tileToScreen(c,r);
+  const palette = season==='winter' ? TERRAIN_COLORS.winter : TERRAIN_COLORS.other;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x+TILE_W/2, y+TILE_H/2);
+  ctx.lineTo(x, y+TILE_H);
+  ctx.lineTo(x-TILE_W/2, y+TILE_H/2);
+  ctx.closePath();
+  ctx.fillStyle = palette[terrain][0];
+  ctx.fill();
+}
+
+function drawEmojiAt(c,r,emoji,size,yOffset){
+  const {x,y} = tileToScreen(c,r);
+  ctx.font = `${size}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(emoji, x, y + TILE_H/2 + (yOffset||0));
+}
+
+// Hvor mørkt det er: 1 = polarnatt, 0.5 = skumring, 0 = lyst
+const NIGHT_LEVEL = { 11:1, 12:1, 1:1, 10:0.5, 2:0.5 };
+
+function render(){
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(DPR*cam.z, 0, 0, DPR*cam.z, DPR*cam.x, DPR*cam.y);
+  const season = seasonOf(state.month);
+
+  // Samle objekter per diagonal (c+r) så de tegnes i riktig dybderekkefølge sammen med terrenget
+  const layers = [];
+  const add = (d, fn) => { (layers[d] = layers[d] || []).push(fn); };
+  if(state.dock){
+    const {c,r} = state.dock;
+    add(c+r, ()=> drawSprite(SPRITES.buildings[buildingKey('havnehus', season)], c, r) || drawEmojiAt(c, r, '⚓', 26, -6));
+    const p = state.pier;
+    add(p.c+p.r, ()=> drawSprite(SPRITES.buildings[buildingKey('brygge', season)], p.c, p.r));
+  }
+  const ship = state.ship;
+  if(ship && ship.alpha > 0){
+    const d = Math.max(0, Math.min(2*(GRID-1), Math.round(ship.x) + Math.round(ship.y)));
+    const bob = Math.sin(performance.now()/650) * 0.8;          // skipet gynger litt
+    add(d, ()=>{
+      ctx.globalAlpha = ship.alpha;
+      drawSprite(SPRITES.buildings['handelsskip_' + ship.dir], ship.x, ship.y, {dy: bob})
+        || drawEmojiAt(ship.x, ship.y, '⛵', 30, -6);
+      ctx.globalAlpha = 1;
+    });
+  }
+  state.buildings.forEach(b=>{
+    add(b.c+b.r, ()=> drawSprite(SPRITES.buildings[buildingKey(b.type, season)], b.c, b.r)
+                       || drawEmojiAt(b.c, b.r, BUILDINGS[b.type].icon, 26, -4));
+  });
+  const UNIT_EMOJI = { colonist:'🧑', reindeer:'🦌', bear:'🐻‍❄️' };
+  state.units.forEach(u=>{
+    if(u.hidden > 0) return;                         // inne i et bygg
+    const A = UNIT_ANIM[u.kind];
+    const moving = u.path && u.path.length && !(u.wait > 0) || u.mode==='hunt' || u.mode==='flee';
+    const s = SPRITES.units[`${A.sprite}_${moving ? 'walk' : 'idle'}_${u.dir||0}`];
+    const frame = moving ? Math.floor((u.walkPhase||0) * (s ? s.n : 8))
+                         : Math.floor((u.idleT||0) * A.idleFps);
+    const d = Math.round(u.x) + Math.round(u.y);
+    add(d, ()=> drawSprite(s, u.x, u.y, {frame})
+                || drawEmojiAt(u.x, u.y, UNIT_EMOJI[u.kind], 18, 2));
+  });
+
+  for(let d=0; d<=2*(GRID-1); d++){
+    for(let c=Math.max(0, d-GRID+1); c<=Math.min(d, GRID-1); c++){
+      const r = d - c;
+      drawTile(c, r, state.map[r][c], season);
+    }
+    (layers[d]||[]).forEach(fn=>fn());
+  }
+
+  // Polarnatt: mørkne kartet og la vinduene lyse
+  const night = NIGHT_LEVEL[state.month] || 0;
+  if(night > 0){
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = `rgba(8,18,52,${0.62*night})`;
+    ctx.fillRect(-CANVAS_W, -CANVAS_H, CANVAS_W*3, CANVAS_H*3);
+    ctx.globalCompositeOperation = 'lighter';
+    const lit = state.buildings.map(b=>({c:b.c, r:b.r, s:SPRITES.buildings[buildingKey(b.type, season)]}));
+    if(state.dock){
+      lit.push({c:state.dock.c, r:state.dock.r, s:SPRITES.buildings[buildingKey('havnehus', season)]});
+      lit.push({c:state.pier.c, r:state.pier.r, s:SPRITES.buildings[buildingKey('brygge', season)]});
+    }
+    if(state.ship && state.ship.alpha > 0)
+      lit.push({c:state.ship.x, r:state.ship.y, s:SPRITES.buildings['handelsskip_' + state.ship.dir], a:state.ship.alpha});
+    lit.forEach(({c,r,s,a})=>{
+      if(!s || !s.glow) return;
+      const am = a == null ? 1 : a;
+      const {x,y} = tileToScreen(c,r);
+      const g = ctx.createRadialGradient(x, y+TILE_H/2, 2, x, y+TILE_H/2, TILE_W*1.1);
+      g.addColorStop(0, `rgba(255,170,80,${0.30*night*am})`);
+      g.addColorStop(1, 'rgba(255,170,80,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x-TILE_W*1.2, y+TILE_H/2-TILE_W*1.2, TILE_W*2.4, TILE_W*2.4);
+      ctx.globalAlpha = night*am;
+      drawSprite(s, c, r, {glow:true});
+      ctx.globalAlpha = 1;
+    });
+    ctx.restore();
+  }
+
+  // placement preview
+  if(state.placingType && hoverTile){
+    const {x,y} = tileToScreen(hoverTile.c, hoverTile.r);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x+TILE_W/2, y+TILE_H/2);
+    ctx.lineTo(x, y+TILE_H);
+    ctx.lineTo(x-TILE_W/2, y+TILE_H/2);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(126,198,230,0.35)';
+    ctx.fill();
+    ctx.globalAlpha = 0.6;
+    drawSprite(SPRITES.buildings[buildingKey(state.placingType, seasonOf(state.month))], hoverTile.c, hoverTile.r);
+    ctx.globalAlpha = 1;
+  }
+}
+
+/* ============================= INTERACTION ============================= */
+let hoverTile = null;
+function eventTile(e){
+  const rect = canvas.getBoundingClientRect();
+  const w = screenToWorld(e.clientX-rect.left, e.clientY-rect.top);
+  return screenToTile(w.x, w.y);
+}
+// Zoom med musehjul (mot pekeren)
+canvas.addEventListener('wheel', (e)=>{
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const delta = e.deltaMode === 1 ? e.deltaY*30 : e.deltaY;
+  zoomAt(e.clientX-rect.left, e.clientY-rect.top, Math.exp(-delta*0.0015));
+}, { passive:false });
+// Dra for å panorere, klyp med to fingre for å zoome
+const pointers = new Map();
+let drag = null, pinch = null, suppressClick = false;
+canvas.addEventListener('pointerdown', (e)=>{
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if(pointers.size === 1){
+    drag = { sx:e.clientX, sy:e.clientY, cx:cam.x, cy:cam.y, moved:false };
+    suppressClick = false;
+  } else if(pointers.size === 2){
+    const [a, b] = [...pointers.values()];
+    pinch = { d:Math.hypot(a.x-b.x, a.y-b.y), z:cam.z };
+    drag = null; suppressClick = true;
+  }
+});
+canvas.addEventListener('pointermove', (e)=>{
+  if(pointers.has(e.pointerId)) pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  const rect = canvas.getBoundingClientRect();
+  if(pinch && pointers.size === 2){
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a.x-b.x, a.y-b.y);
+    const mx = (a.x+b.x)/2 - rect.left, my = (a.y+b.y)/2 - rect.top;
+    zoomAt(mx, my, (pinch.z * d/pinch.d) / cam.z);
+    return;
+  }
+  if(drag){
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    if(!drag.moved && Math.hypot(dx, dy) > 5){ drag.moved = true; canvas.classList.add('panning'); }
+    if(drag.moved){
+      cam.x = drag.cx + dx; cam.y = drag.cy + dy;
+      cam.userMoved = true; clampCam();
+    }
+  }
+  hoverTile = eventTile(e);
+});
+function endPointer(e){
+  pointers.delete(e.pointerId);
+  if(drag && drag.moved) suppressClick = true;
+  if(pointers.size < 2) pinch = null;
+  if(pointers.size === 0){ drag = null; canvas.classList.remove('panning'); }
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('pointerleave', ()=>{ hoverTile = null; });
+document.getElementById('zoomIn').addEventListener('click', ()=> zoomAt(viewW/2, viewH/2, 1.35));
+document.getElementById('zoomOut').addEventListener('click', ()=> zoomAt(viewW/2, viewH/2, 1/1.35));
+document.getElementById('zoomFit').addEventListener('click', fitView);
+window.addEventListener('keydown', (e)=>{
+  if(e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if(e.key === '+' || e.key === '=') zoomAt(viewW/2, viewH/2, 1.25);
+  else if(e.key === '-' || e.key === '_') zoomAt(viewW/2, viewH/2, 1/1.25);
+  else if(e.key === '0') fitView();
+});
+canvas.addEventListener('click', (e)=>{
+  if(suppressClick){ suppressClick = false; return; }
+  if(!state.placingType) return;
+  const {c,r} = eventTile(e);
+  if(c<0||r<0||c>=GRID||r>=GRID){ return; }
+  const def = BUILDINGS[state.placingType];
+  const terrain = state.map[r][c];
+  if(def.terrain !== terrain){
+    addLog(`${def.name} kan ikke plasseres på ${terrain==='sea'?'sjø':terrain==='mountain'?'fjell':'slette'}.`, 'bad');
+    return;
+  }
+  if(state.dock && state.dock.r===r && state.dock.c===c){
+    addLog("Her står havnehuset — velg en annen rute.", 'bad'); return;
+  }
+  if(state.pier && ((state.pier.c===c && state.pier.r===r) || (state.berth.c===c && state.berth.r===r))){
+    addLog("Brygga og kaiplassen må holdes fri for skipet.", 'bad'); return;
+  }
+  if(state.buildings.some(b=>b.r===r && b.c===c)){
+    addLog("Det står allerede en bygning her.", 'bad'); return;
+  }
+  if(!canAfford(def.cost)){
+    addLog("Ikke nok ressurser.", 'bad'); return;
+  }
+  for(const k in def.cost) state.resources[k] -= def.cost[k];
+  const building = { id: state.nextId++, type: state.placingType, c, r };
+  state.buildings.push(building);
+  addLog(`Bygget ${def.name}.`, 'good');
+  state.placingType = null;
+  document.getElementById('hint').style.display='none';
+  renderAll();
+});
+
+/* ============================= FIGURER: VEIFINNING, RETNING OG ISBJØRNJAKT ============================= */
+let lastT = performance.now();
+
+// stride = ruter per hele gangsyklus; wait = pause (sek) ved målet; idleFps = hvileanimasjonens tempo
+const UNIT_ANIM = {
+  colonist: { sprite:'kolonist', stride:0.34, wait:[1, 3],  idleFps:2.5 },
+  reindeer: { sprite:'reinsdyr', stride:0.42, wait:[3, 9],  idleFps:3 },
+  bear:     { sprite:'isbjorn',  stride:0.50, wait:[2, 6],  idleFps:2 },
+};
+const BEAR = {
+  detect: 2,          // ruter: isbjørnen begynner å jakte innenfor denne avstanden
+  runSpeed: 0.85,     // ruter/sek når den jakter
+  fleeSpeed: 0.70,    // kolonist på flukt
+  catchDist: 0.45,    // så nær må den komme for å ta noen
+  giveUpTime: 12,     // sek før den gir opp jakten
+  giveUpDist: 5,      // ruter: gir opp hvis byttet kommer så langt unna
+  cooldown: 20,       // sek hvile før den kan jakte igjen
+};
+const SHELTERS = ['bolighus', 'fangsthytte', 'lager'];   // kolonister kan søke ly her
+
+/* ---- Gangbare ruter: slette uten bygning ---- */
+function blockedTiles(){
+  const s = new Set();
+  state.buildings.forEach(b => s.add(b.c + ',' + b.r));
+  if(state.dock) s.add(state.dock.c + ',' + state.dock.r);
+  return s;
+}
+function walkable(c, r, blocked){
+  c = Math.round(c); r = Math.round(r);
+  return c>=0 && r>=0 && c<GRID && r<GRID && state.map[r][c]===TERRAIN.PLAINS && !blocked.has(c + ',' + r);
+}
+const DIRS8 = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+// A*-søk i 8 retninger, uten å skjære hjørner forbi bygninger. Returnerer rutene etter start, eller null.
+function findPath(sc, sr, tc, tr, blocked){
+  return aStar(sc, sr, tc, tr, (c, r) => walkable(c, r, blocked));
+}
+function aStar(sc, sr, tc, tr, pass){
+  const walkable = (c, r) => pass(c, r);
+  if(!walkable(tc, tr)) return null;
+  if(sc===tc && sr===tr) return [];
+  const idx = (c, r) => r*GRID + c;
+  const g = new Float32Array(GRID*GRID).fill(Infinity);
+  const from = new Int32Array(GRID*GRID).fill(-1);
+  const h = (c, r) => { const dx=Math.abs(c-tc), dy=Math.abs(r-tr); return Math.max(dx,dy) + 0.414*Math.min(dx,dy); };
+  const open = [[h(sc,sr), sc, sr]];
+  g[idx(sc,sr)] = 0;
+  while(open.length){
+    let bi = 0;
+    for(let i=1; i<open.length; i++) if(open[i][0] < open[bi][0]) bi = i;
+    const [, c, r] = open.splice(bi, 1)[0];
+    if(c===tc && r===tr){
+      const path = [];
+      let k = idx(c, r);
+      while(k !== idx(sc, sr)){ path.push({c: k % GRID, r: Math.floor(k / GRID)}); k = from[k]; }
+      return path.reverse();
+    }
+    for(const [dc, dr] of DIRS8){
+      const nc = c+dc, nr = r+dr;
+      if(!walkable(nc, nr)) continue;
+      if(dc && dr && (!walkable(c+dc, r) || !walkable(c, r+dr))) continue;   // ikke gjennom hjørner
+      const ng = g[idx(c,r)] + (dc && dr ? 1.414 : 1);
+      if(ng < g[idx(nc,nr)]){
+        g[idx(nc,nr)] = ng; from[idx(nc,nr)] = idx(c,r);
+        open.push([ng + h(nc,nr), nc, nr]);
+      }
+    }
+  }
+  return null;
+}
+function unitTile(u){ return { c: Math.round(u.x), r: Math.round(u.y) }; }
+function setGoal(u, c, r, blocked){
+  const t = unitTile(u);
+  const p = findPath(t.c, t.r, c, r, blocked || blockedTiles());
+  if(!p) return false;
+  u.path = p; u.goal = {c, r};
+  return true;
+}
+
+/* ---- Handelsskipet: seiler inn fra kartkanten, legger til, seiler ut ---- */
+const SHIP_SPEED = 1.6;      // ruter per sekund
+function shipDocked(){ return !!(state.ship && state.ship.phase === 'docked'); }
+function seaPass(c, r){
+  if(c<0 || r<0 || c>=GRID || r>=GRID || state.map[r][c] !== TERRAIN.SEA) return false;
+  if(state.pier && state.pier.c===c && state.pier.r===r) return false;
+  return !state.buildings.some(b => b.c===c && b.r===r);      // fiskebåter ligger i veien
+}
+// Korteste sjøvei fra (c,r) til kartkanten, med et punkt utenfor kartet til slutt
+function routeToEdge(c, r){
+  let best = null;
+  for(let i=0; i<GRID; i++){
+    for(const [ec, er, oc, or] of [[0,i,-1.6,0],[i,0,0,-1.6],[i,GRID-1,0,1.6],[GRID-1,i,1.6,0]]){
+      if(!seaPass(ec, er)) continue;
+      const p = (ec===c && er===r) ? [] : aStar(c, r, ec, er, seaPass);
+      if(p && (!best || p.length < best.length - 1)) best = [...p, {c: ec+oc, r: er+or}];
+    }
+  }
+  return best;
+}
+function shipArrive(){
+  const b = state.berth;
+  const out = routeToEdge(b.c, b.r);
+  if(!out){ state.ship = { phase:'docked', x:b.c, y:b.r, dir:b.dir, alpha:1, path:[] }; return; }
+  const path = out.slice(0, -1).reverse(); path.push({c:b.c, r:b.r});
+  const start = out[out.length-1];
+  state.ship = { phase:'arriving', x:start.c, y:start.r, dir:0, alpha:0, path };
+}
+function shipDepart(){
+  const sh = state.ship;
+  if(!sh) return;
+  closeTrade();
+  const out = routeToEdge(Math.round(sh.x), Math.round(sh.y));
+  if(!out){ state.ship = null; renderAll(); return; }
+  sh.phase = 'leaving'; sh.path = out;
+  addLog("⛵ Handelsskipet seiler videre.", 'important');
+  renderAll();
+}
+function updateShip(dt){
+  const sh = state.ship;
+  if(!sh || sh.phase === 'docked') return;
+  // ton inn/ut ved kartkanten
+  const inside = sh.x >= -0.5 && sh.y >= -0.5 && sh.x <= GRID-0.5 && sh.y <= GRID-0.5;
+  sh.alpha = Math.max(0, Math.min(1, sh.alpha + (inside ? dt*1.5 : -dt*1.5)));
+  if(!sh.path.length){
+    if(sh.phase === 'arriving'){
+      sh.phase = 'docked'; sh.dir = state.berth.dir; sh.alpha = 1;
+      addLog("⛵ Handelsskipet har lagt til kai!", 'important');
+      renderAll();
+    } else { state.ship = null; }
+    return;
+  }
+  const next = sh.path[0];
+  const dx = next.c - sh.x, dy = next.r - sh.y, dist = Math.hypot(dx, dy);
+  const step = Math.min(dist, SHIP_SPEED*dt);
+  if(dist > 1e-4){
+    sh.dir = ((Math.round(Math.atan2(-dy, dx) / (Math.PI/4)) % 8) + 8) % 8;
+    sh.x += dx/dist*step; sh.y += dy/dist*step;
+  }
+  if(dist - step < 1e-3){ sh.x = next.c; sh.y = next.r; sh.path.shift(); }
+}
+
+/* ---- Vandremål ---- */
+function randomNear(c0, r0, radius, blocked){
+  for(let i=0; i<30; i++){
+    const c = c0 + Math.round((Math.random()*2-1)*radius);
+    const r = r0 + Math.round((Math.random()*2-1)*radius);
+    if(walkable(c, r, blocked)) return {c, r};
+  }
+  return null;
+}
+function pickNewTarget(u){
+  const blocked = blockedTiles();
+  let home = unitTile(u), radius = 5;
+  if(u.kind==='colonist'){
+    const col = state.colonists.find(c=>c.id===u.ref);
+    let b = null;
+    if(col && col.assigned && col.assigned!=='guard') b = state.buildings.find(bb=>String(bb.id)===String(col.assigned));
+    home = b ? {c:b.c, r:b.r} : (state.dock ? {c:state.dock.c, r:state.dock.r} : {c:10, r:10});
+    radius = 2;
+  }
+  for(let i=0; i<6; i++){
+    const t = randomNear(home.c, home.r, radius, blocked);
+    if(t && setGoal(u, t.c, t.r, blocked)) return;
+  }
+  u.wait = 1;                                        // fant ikke noe nå: prøv igjen om litt
+}
+
+/* ---- Bevegelse langs stien. Returnerer true når målet er nådd. ---- */
+function stepAlongPath(u, speed, dt, A){
+  if(!u.path || !u.path.length) return true;
+  const next = u.path[0];
+  // har noen bygget på stien siden den ble beregnet?
+  const blocked = blockedTiles();
+  if(!walkable(next.c, next.r, blocked)){
+    if(!(u.goal && setGoal(u, u.goal.c, u.goal.r, blocked))){ u.path = []; return true; }
+    return false;
+  }
+  const dx = next.c - u.x, dy = next.r - u.y;
+  const dist = Math.hypot(dx, dy);
+  const step = Math.min(dist, speed*dt);
+  if(dist > 1e-4){
+    // retning 0–7: 0 = +c, 2 = -r, 4 = -c, 6 = +r (samme som i Blender-renderne)
+    const ang = Math.atan2(-dy, dx);
+    u.dir = ((Math.round(ang / (Math.PI/4)) % 8) + 8) % 8;
+    u.x += dx/dist*step; u.y += dy/dist*step;
+    u.walkPhase = ((u.walkPhase||0) + step/A.stride) % 1;   // bena følger tilbakelagt avstand
+  }
+  if(dist - step < 1e-3){ u.x = next.c; u.y = next.r; u.path.shift(); }
+  return !u.path.length;
+}
+
+/* ---- Isbjørnen ---- */
+function colonistName(u){ const c = state.colonists.find(c=>c.id===u.ref); return c ? c.name : 'en kolonist'; }
+function nearestShelterTile(u, blocked){
+  let best = null;
+  state.buildings.filter(b=>SHELTERS.includes(b.type)).forEach(b=>{
+    for(const [dc, dr] of DIRS8){
+      const c = b.c+dc, r = b.r+dr;
+      if(!walkable(c, r, blocked)) continue;
+      const d = Math.hypot(c-u.x, r-u.y);
+      if(!best || d < best.d) best = {c, r, d, b};
+    }
+  });
+  return best && best.d <= 7 ? best : null;
+}
+function fleeTarget(u, bear, blocked){
+  let best = null;
+  for(let dr=-3; dr<=3; dr++) for(let dc=-3; dc<=3; dc++){
+    const c = Math.round(u.x)+dc, r = Math.round(u.y)+dr;
+    if(!walkable(c, r, blocked)) continue;
+    const score = Math.hypot(c-bear.x, r-bear.y) - 0.3*Math.hypot(dc, dr);
+    if(!best || score > best.score) best = {c, r, score};
+  }
+  return best;
+}
+function bearLeaves(bear, msg, cls){
+  bear.mode = 'wander'; bear.prey = null; bear.cool = BEAR.cooldown; bear.huntT = 0;
+  const away = randomNear(Math.round(bear.x), Math.round(bear.y), 6, blockedTiles());
+  if(away) setGoal(bear, away.c, away.r);
+  if(msg) addLog(msg, cls);
+}
+function endFlight(col){ if(col){ col.mode = 'wander'; col.threat = null; col.path = []; col.wait = 0.5; } }
+
+function updateBear(bear, dt, blocked){
+  bear.cool = Math.max(0, (bear.cool||0) - dt);
+  const preyList = state.units.filter(u=>u.kind==='colonist' && !u.hidden);
+  if(bear.mode !== 'hunt'){
+    if(bear.cool > 0) return false;
+    const prey = preyList.find(p => Math.hypot(p.x-bear.x, p.y-bear.y) <= BEAR.detect);
+    if(!prey) return false;
+    bear.mode = 'hunt'; bear.prey = prey; bear.huntT = 0; bear.repath = 0; bear.wait = 0;
+    prey.mode = 'flee'; prey.threat = bear; prey.wait = 0; prey.repath = 0;
+    addLog(`🐻‍❄️ En isbjørn jakter på ${colonistName(prey)}!`, 'bad');
+  }
+  const prey = bear.prey;
+  if(!prey || !state.units.includes(prey)){ bearLeaves(bear); return true; }
+  bear.huntT += dt;
+  const d = Math.hypot(prey.x-bear.x, prey.y-bear.y);
+  if(prey.hidden){
+    bearLeaves(bear, `🐻‍❄️ Isbjørnen ga opp — ${colonistName(prey)} kom seg i ly.`, 'good'); return true;
+  }
+  if(bear.huntT > BEAR.giveUpTime || d > BEAR.giveUpDist){
+    endFlight(prey);
+    bearLeaves(bear, `🐻‍❄️ Isbjørnen ga opp jakten på ${colonistName(prey)}.`, 'good'); return true;
+  }
+  if(d < BEAR.catchDist){ resolveCatch(bear, prey); return true; }
+  bear.repath -= dt;
+  if(bear.repath <= 0){
+    bear.repath = 0.4;
+    const t = unitTile(prey);
+    if(!setGoal(bear, t.c, t.r, blocked)) bear.path = [];
+  }
+  if(!bear.path || !bear.path.length){               // siste biten: rett mot byttet
+    bear.path = [{c: prey.x, r: prey.y}];
+  }
+  stepAlongPath(bear, BEAR.runSpeed, dt, UNIT_ANIM.bear);
+  return true;
+}
+function resolveCatch(bear, prey){
+  const col = state.colonists.find(c=>c.id===prey.ref);
+  const guards = guardCount();
+  const deathChance = Math.max(0.15, 0.7 - guards*0.15);
+  if(col && Math.random() < deathChance){
+    killColonist(col, 'isbjørn', `💀 Isbjørnen tok ${col.name}.`);
+    bearLeaves(bear);
+    renderAll();
+  } else {
+    endFlight(prey);
+    bearLeaves(bear, `🐻‍❄️ ${colonistName(prey)} slapp unna — isbjørnen ble skremt bort${guards ? ' av vaktene' : ''}.`, 'good');
+  }
+}
+function updateFleeing(u, dt, blocked){
+  const bear = u.threat;
+  if(!bear || bear.prey !== u){ endFlight(u); return; }
+  u.repath = (u.repath||0) - dt;
+  if(u.repath <= 0){
+    u.repath = 0.5;
+    const shelter = nearestShelterTile(u, blocked);
+    const t = shelter || fleeTarget(u, bear, blocked);
+    if(t) setGoal(u, t.c, t.r, blocked);
+    u.shelter = shelter ? shelter.b : null;
+  }
+  const arrived = stepAlongPath(u, BEAR.fleeSpeed, dt, UNIT_ANIM.colonist);
+  if(arrived && u.shelter){
+    u.hidden = 8;                                    // går inn i bygget en stund
+    addLog(`🏠 ${colonistName(u)} søkte ly i ${BUILDINGS[u.shelter.type].name.toLowerCase()}.`, 'good');
+    u.mode = 'wander'; u.threat = null; u.path = [];
+  }
+}
+
+function animate(now){
+  const dt = Math.min(0.1, (now-lastT)/1000);
+  lastT = now;
+  if(state){
+    // fjern figurer for kolonister som har dødd
+    syncColonistUnits();
+    const paused = state.speed === 0 || state.over;
+    if(!paused){
+      updateShip(dt);
+      const blocked = blockedTiles();
+      state.units.forEach(u=>{
+        const A = UNIT_ANIM[u.kind];
+        if(u.hidden > 0){ u.hidden -= dt; if(u.hidden <= 0){ u.hidden = 0; u.wait = 1; } return; }
+        if(u.kind==='bear' && updateBear(u, dt, blocked)) return;
+        if(u.mode==='flee'){ updateFleeing(u, dt, blocked); return; }
+        if(u.wait > 0){                                // står i ro: hvileanimasjon
+          u.wait -= dt;
+          u.idleT = (u.idleT || Math.random()*4) + dt;
+          if(u.wait <= 0) pickNewTarget(u);
+          return;
+        }
+        if(!u.path) { pickNewTarget(u); return; }
+        if(stepAlongPath(u, u.speed, dt, A)){
+          u.path = null;
+          u.wait = A.wait[0] + Math.random()*(A.wait[1]-A.wait[0]);
+        }
+      });
+    }
+    render();
+  }
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+
+/* ============================= CONTROLS ============================= */
+document.getElementById('speedSelect').addEventListener('change',(e)=>{
+  state.speed = Number(e.target.value);
+  resetTimer();
+});
+document.getElementById('newMapBtn').addEventListener('click', ()=>{
+  if(timer) clearInterval(timer);
+  newGame();
+});
+document.getElementById('goRestart').addEventListener('click', ()=>{
+  document.getElementById('gameOverOverlay').style.display = 'none';
+  newGame();
+});
+
+/* ============================= INIT ============================= */
+newGame();
+
+// Feilsøkingskrok (brukes til testing fra konsollen)
+window.__game = { get state(){ return state; }, render, renderAll, processMonth, shipArrive, shipDepart, BUILDINGS, GRID, SPRITES, cam, zoomAt, fitView };
+})();
+</script>
+</body>
+</html>
